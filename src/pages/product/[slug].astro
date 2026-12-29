@@ -1,0 +1,180 @@
+---
+import { productos, formatearPrecio, textoStock, COSTO_ENVIO, esReservable } from '../../data/productos.ts';
+import { descripciones } from '../../data/descripciones';
+import { cartDialogHTML, bagAnimationHTML } from '../../data/checkout';
+import imagenesCarrusel from '../../data/imagenes-carrusel.json';
+import Icon from '../../components/ShopIcon.astro';
+
+export function getStaticPaths() {
+  return productos.map((producto) => ({ params: { slug: producto.slug }, props: { producto } }));
+}
+const { producto } = Astro.props;
+const { nombre, categoria, precio, imagen, slug, video, descripcion } = producto;
+const imagenes = producto.galeria.length ? producto.galeria : imagen ? [imagen] : [];
+const recortes: Record<string, string> = imagenesCarrusel;
+// Para estos productos, el carrusel muestra únicamente recortes revisados.
+// Las demás secciones siguen utilizando la galería original completa.
+const productosConRecortes = new Set(['mini-nevera-refrigeradora-4-litros', 'reloj-rolex-gmt-alta-gama-1-1-full', 'lampara-parlante-g', 'reloj-comudir', 'control-wireless-gaming', 'e88-pocket-dron', 'gafas-vintage-redondas', 'casco-urbano-pemila']);
+const duplicadosCarrusel = new Set(['/images/productos/gafas-vintage-redondas-4.avif', '/images/productos/control-wireless-gaming-3.png']);
+const imagenesCarruselProducto = productosConRecortes.has(slug) ? imagenes.filter((src: string) => recortes[src] && !duplicadosCarrusel.has(src)) : imagenes;
+const medios = [...(video ? [video] : []), ...(producto.videosAdicionales ?? [])].map((src: string) => ({ src, original: src, tipo: 'video' })).concat(imagenesCarruselProducto.map((original: string) => ({ src: recortes[original] ?? original, original, tipo: 'imagen' })));
+const secciones = descripciones[slug] ?? [{ titulo: 'Detalles', contenido: [descripcion] }];
+const caracteristicas = (secciones.find((s) => /Características|Especificaciones/.test(s.titulo)) ?? secciones[0]).contenido;
+const relacionados = productos.filter((p) => p.slug !== slug).sort((a, b) => Number(b.categoria === categoria) - Number(a.categoria === categoria)).slice(0, 7);
+const complemento = relacionados.find((p) => !!p.imagen);
+// Sugerencias del diálogo de pedido: primero los de la misma categoría y con foto.
+const sugeridos = relacionados.filter((p) => p.imagen).slice(0, 4).map((p) => ({ slug: p.slug, nombre: p.nombre, categoria: p.categoria, precio: p.precio, imagen: p.imagen }));
+const ficha = [
+  ['Categoría', categoria], ['Precio unitario', `${formatearPrecio(precio)} USD`],
+  ['Disponibilidad', textoStock(producto)], ...(producto.sku ? [['Referencia', producto.sku]] : []),
+  ['Fotografías', `${imagenes.length} ${imagenes.length === 1 ? 'imagen' : 'imágenes'}`],
+];
+const totalLabel = String(medios.length).padStart(2, '0');
+const catalogoJson = JSON.stringify(productos).replace(/</g, '\\u003c');
+// Estado de reserva del producto en el servidor (puede ser false por defecto)
+const estadoReservaProducto = producto.reserved ? 'reservado' : 'disponible';
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={descripcion} />
+    <title>{nombre} — 1001cosas</title>
+    <link rel="icon" type="image/webp" href="/images/logo-1001cosas.webp" />
+    <link rel="stylesheet" href="/product.css?v=sin-packs-1" />
+  </head>
+  <body class="product-page" data-product-id={slug}>
+    <a class="skip-link" href="#producto">Ir al producto</a>
+    <div class="announcement">
+      <button class="icon-button" data-announcement="-1" aria-label="Anuncio anterior"><Icon name="left" size={15} /></button>
+      <p id="announcement-text" aria-live="polite">DESCUBRE ALGO ESPECIAL PARA TI</p>
+      <button class="icon-button" data-announcement="1" aria-label="Anuncio siguiente"><Icon name="right" size={15} /></button>
+    </div>
+    <header class="site-header" id="site-header">
+      <div class="header-inner">
+        <button class="icon-button mobile-menu" data-open-dialog="menu-dialog" aria-label="Abrir menú"><Icon name="menu" /></button>
+        <nav class="desktop-links" aria-label="Navegación principal"><a href="/">Inicio</a><a href="/#catalogo">Catálogo</a><a href="#ficha">Detalles</a><a href="#preguntas">Preguntas</a></nav>
+        <a class="brand" href="/" aria-label="1001cosas, inicio"><img src="/images/logo-1001cosas.webp" alt="1001cosas" width="135" height="56" /></a>
+        <div class="header-actions">
+          <button class="icon-button" data-open-dialog="search-dialog" aria-label="Buscar productos"><Icon name="search" /></button>
+          <button class="icon-button desktop-account" data-open-dialog="promo-dialog" aria-label="Ver promoción ilustrativa"><Icon name="user" /></button>
+          <button class="icon-button cart-trigger" data-open-dialog="cart-dialog" aria-label="Abrir carrito"><Icon name="bag" /><span data-cart-count hidden>0</span></button>
+        </div>
+      </div>
+    </header>
+    <div class="promotion-bar">
+      <button data-open-dialog="promo-dialog"><strong>PROMOCIÓN ILUSTRATIVA · 10%</strong><span class="demo-clock" aria-label="Contador de ejemplo, sin vencimiento real"><span><b>00</b><small>DÍAS</small></span><i>:</i><span><b>00</b><small>HS</small></span><i>:</i><span><b>00</b><small>MIN</small></span><i>:</i><span><b>00</b><small>SEG</small></span></span></button>
+    </div>
+    <main>
+      <section class="product-hero page-width" id="producto" aria-label={nombre}>
+        <div class="gallery-column reveal">
+          <div class="gallery" data-gallery>
+            {medios.length ? (
+              <>
+                <div class="gallery-stage" id="gallery-stage" tabindex="0" role="group" aria-roledescription="carrusel" aria-label={`Imágenes de ${nombre}`}>
+                  {medios.map((medio, index) => (
+                    <div class="slide" data-slide data-index={index} data-media-src={medio.src} data-original-src={medio.original} data-media-type={medio.tipo} data-cutout={medio.tipo === 'imagen' && medio.src !== medio.original ? 'true' : undefined} data-position={index === 0 ? 'front' : 'away-right'} aria-roledescription="diapositiva" aria-label={`${medio.tipo === 'video' ? 'Video' : 'Imagen'} ${index + 1} de ${medios.length}`}>
+                      {medio.tipo === 'video' ? (
+                        <video src={medio.src} poster={imagen || undefined} controls playsinline preload="metadata" tabindex="-1" aria-label={`Video de ${nombre}`}></video>
+                      ) : (
+                        <img src={medio.src} alt={`${nombre}, imagen ${index + 1}`} width="900" height="1125" loading={index === 0 ? 'eager' : 'lazy'} decoding="async" draggable="false" fetchpriority={index === 0 ? 'high' : undefined} />
+                      )}
+                    </div>
+                  ))}
+                  {medios.some((medio) => medio.tipo === 'imagen') && <button class="zoom-button icon-button" id="zoom-open" type="button" aria-label="Ampliar imagen"><Icon name="zoom" size={18} /></button>}
+                </div>
+                <div class="gallery-bar">
+                  <span class="gallery-counter" id="gallery-counter" aria-live="polite">LOOK 01 / {totalLabel}</span>
+                  {medios.length > 1 && (
+                    <div class="gallery-nav" aria-label="Cambiar imagen">
+                      <button type="button" class="gallery-arrow gallery-arrow--prev" data-gallery-direction="-1" aria-label="Imagen anterior"><svg width="26" height="12" viewBox="0 0 18 10" fill="none" aria-hidden="true"><path d="M1 5h15m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+                      <button type="button" class="gallery-arrow gallery-arrow--next" data-gallery-direction="1" aria-label="Imagen siguiente"><svg width="26" height="12" viewBox="0 0 18 10" fill="none" aria-hidden="true"><path d="M1 5h15m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div class="image-placeholder">Imágenes disponibles próximamente</div>
+            )}
+          </div>
+        </div>
+        <div class="product-info reveal">
+          <span class="tagline">✳ Encuentra tu próximo favorito en 1001cosas</span>
+          <h1>{nombre}</h1>
+          <div class="feature-chips"><span><i>✦</i>{categoria}</span><span><i>▣</i>Galería del producto</span><span><i>◈</i>Precio en USD</span><a href="#ficha"><i>☷</i>Ver características</a></div>
+          <p class="stock"><span class="stock-dot" aria-hidden="true"></span><strong>{textoStock(producto)}</strong></p>
+          <div class="buy-box">
+            <div class="divider-label">ELIGE TU PRODUCTO</div>
+            <div class="product-pack">
+              <span class="pack-badge">SELECCIÓN 1001COSAS</span>
+              <div class="pack-heading"><strong>{nombre}</strong><b>{formatearPrecio(precio)}</b></div>
+              <p>{descripcion}</p>
+              <div class="pack-media-row">{imagen && <img src={imagen} alt="" width="104" height="104" loading="lazy" />}<span>{categoria}<small>{producto.sku ? `SKU: ${producto.sku}` : 'Consulta las características más abajo'}</small></span></div>
+            </div>
+            <div class="divider-label">{estadoReservaProducto === 'reservado' ? 'RESERVA PENDIENTE' : 'ENVÍO ' + formatearPrecio(COSTO_ENVIO)}</div>
+            <div class={estadoReservaProducto === 'reservado' ? 'reservation-active' : ''}>
+              {estadoReservaProducto === 'reservado' ? (
+                <form id="reservation-form" aria-label="Formulario de reserva">
+                  <label class="visually-hidden" for="reservation-email">Correo electrónico</label>
+                  <input id="reservation-email" type="email" name="reservation_email" placeholder="Tu correo electrónico" required />
+                  <div class="reservation-actions">
+                    <button type="submit" class="button button-dark reserve-main">Reservar producto - $1</button>
+                    <button type="button" class="button button-soft cancel-reserve" data-cancel-reservation>Cancelar reserva</button>
+                  </div>
+                  <p class="reservation-note">Al reservar, se cobra solo el 1% del total como depósito. El producto se envía en 24 horas tras confirmación por WhatsApp.</p>
+                  {estadoReservaProducto === 'reservado' ? (
+                    <div class="reservation-status" aria-live="polite">Este producto está actualmente <strong>RESERVADO</strong>. Contáctanos para finalizar la compra.</div>
+                  ) : null}
+                </form>
+              ) : (
+                <>
+                  <div class="transfer-info"><span aria-hidden="true">▣</span><div><strong>Pago contra entrega</strong><small>Añade el producto, completa tus datos y reconfirma tu pedido por WhatsApp. Pagas cuando recibes el producto.</small></div></div>
+                  <p class="buy-note">Envío {formatearPrecio(COSTO_ENVIO)} · Precios en USD</p>
+                  <button class="button button-dark add-main" id="checkout-main" type="button"><span class="add-main__label">Pagar contra entrega</span><Icon name="bag" size={19} /></button>
+                  <div class="trust-row"><span>◇ Precios en USD</span><span>▣ Fotos del producto</span><span>☷ Información detallada</span></div>
+                </>
+              )}
+            </div>
+          </div>
+          <div class="product-accordions">{secciones.map((s) => <details><summary>{s.titulo}<span class="caret" aria-hidden="true"></span></summary><div>{s.contenido.map((p) => <p>{p}</p>)}</div></details>)}</div>
+          <a class="view-details" href="#ficha">Ver todos los detalles <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+
+      <section class="section page-width reveal" id="galeria-detalle" aria-labelledby="gallery-title">
+        <div class="showcase-panel">
+          <div class="section-heading"><span class="eyebrow">CONÓCELO DE CERCA</span><h2 id="gallery-title">CADA DETALLE CUENTA</h2><p>Explora las imágenes de {nombre}</p></div>
+          <div class="photo-rail" data-rail tabindex="0" aria-label="Fotografías del producto">{imagenes.length ? imagenes.map((src, index) => <button class="detail-photo" data-zoom-src={src} aria-label={`Ampliar fotografía ${index + 1}`}><img src={src} alt={`${nombre}, fotografía ${index + 1}`} width="450" height="550" loading="lazy" /><span>◎ Vista {index + 1}</span></button>) : <p class="empty-state">Próximamente añadiremos fotografías.</p>}</div>
+          <p class="swipe-hint">Desliza para ver más →</p>
+          <div class="showcase-facts"><div><span>▣</span><strong>TU PRODUCTO</strong><small>{categoria}</small></div><div><span>☷</span><strong>INFORMACIÓN CLARA</strong><small>Características disponibles</small></div><a href="#preguntas"><span>?</span><strong>RESUELVE TUS DUDAS</strong><small>Consulta las preguntas</small></a></div>
+        </div>
+      </section>
+      <div class="marquee" aria-label="1001cosas, hogar, moda, tecnología y productos para descubrir"><div class="marquee-track" aria-hidden="true">{Array.from({ length: 6 }, () => ['1001cosas', 'Hogar', 'Moda', 'Tecnología', 'Descubre tus favoritos']).flat().map((texto) => <span>{texto}<i>✳</i></span>)}</div></div>
+      <section class="section page-width reveal" id="resenas">
+        <div class="section-heading"><span class="eyebrow eyebrow-dark">Opiniones de compradores</span><h2>Tu experiencia <em>también cuenta</em></h2></div>
+        <div class="review-empty"><span class="empty-stars" aria-hidden="true">☆☆☆☆☆</span><h3>Aún no hay reseñas de este producto</h3><p>Aquí aparecerán las opiniones cuando estén disponibles. No se muestran testimonios de la tienda de referencia.</p></div>
+      </section>
+      <section class="section page-width reveal" id="descripcion">
+        <div class="section-heading"><p>Conoce lo que estás eligiendo</p><h2>Un vistazo a <em>sus características</em></h2></div>
+        <div class="feature-grid"><div class="feature-image">{imagenes.length ? <img src={imagenes[1] ?? imagen} alt={nombre} width="650" height="800" loading="lazy" /> : <div class="image-placeholder">Imagen pendiente</div>}</div><div class="feature-list">{caracteristicas.slice(0, 4).map((texto, index) => <div class="feature-item"><span>{index + 1}</span><div><h3>{index === 0 ? 'Conócelo mejor' : `Detalle ${index + 1}`}</h3><p>{texto}</p></div></div>)}</div></div>
+      </section>
+      <section class="section page-width reveal" id="ficha"><div class="narrow"><div class="section-heading"><p>Toda la información, en un lugar</p><h2>Los detalles <em>hacen la diferencia</em></h2></div><div class="spec-table"><div class="spec-head"><span>Información</span><strong>Este producto</strong></div>{ficha.map(([clave, valor]) => <div><strong>{clave}</strong><span>{valor}</span></div>)}</div></div></section>
+      <section class="section page-width reveal" id="preguntas"><div class="narrow"><div class="section-heading"><p>No te quedes con la duda</p><h2>Preguntas <em>frecuentes</em></h2></div><div class="faq-list"><details><summary>¿Cuál es el precio del producto?</summary><div>El precio unitario es {formatearPrecio(precio)} USD. La promoción de bienvenida es una demostración y no modifica el precio.</div></details><details><summary>¿Qué disponibilidad tiene?</summary><div>{textoStock(producto)}.</div></details>{secciones.map((s) => <details><summary>{s.titulo}</summary><div>{s.contenido.map((texto) => <p>{texto}</p>)}</div></details>)}<details><summary>¿Cómo compro y pago?</summary><div>Añade el producto al pedido, ajusta la cantidad de unidades, completa tus datos y pulsa «Completa tu compra». Te llevaremos a WhatsApp para reconfirmar tu pedido. El pago es contra entrega y el envío tiene un costo de {formatearPrecio(COSTO_ENVIO)} USD.</div></details></div></div></section>
+      <section class="section page-width reveal" id="relacionados"><div class="section-heading"><h2>También te <em>va a encantar</em></h2></div><div class="related-rail" data-rail>{relacionados.map((p) => <article class="related-card"><a class="related-image" href={`/product/${p.slug}/`}>{p.imagen ? <img src={p.imagen} alt={p.nombre} width="600" height="600" loading="lazy" /> : <span>Imagen pendiente</span>}</a><div class="related-body"><h3><a href={`/product/${p.slug}/`}>{p.nombre}</a></h3><b>{formatearPrecio(p.precio)}</b><button type="button" data-open-product={p.slug}>Pago contra entrega</button></div></article>)}</div><div class="rail-buttons"><button class="icon-button" data-rail-target="relacionados" data-direction="-1" aria-label="Productos anteriores">←</button><button class="icon-button" data-rail-target="relacionados" data-direction="1" aria-label="Más productos">→</button></div></section>
+    </main>
+    <footer class="site-footer"><div class="page-width"><div class="footer-links"><a href="/">Inicio</a><a href="/#catalogo">Catálogo</a><a href="#ficha">Información del producto</a><a href="#preguntas">Preguntas frecuentes</a><button data-open-dialog="promo-dialog">Promoción ilustrativa</button></div><div class="footer-bottom"><a href="/"><img src="/images/logo-1001cosas.webp" alt="1001cosas" width="105" height="44" /></a><small>© 1001cosas · Envío {formatearPrecio(COSTO_ENVIO)} · Pago contra entrega</small></div></div></footer>
+
+    <dialog id="promo-dialog" class="promo-dialog" aria-labelledby="promo-title"><button class="dialog-close icon-button" data-close-dialog aria-label="Cerrar promoción"><Icon name="close" size={18} /></button><span class="welcome-pill">REGALO DE BIENVENIDA</span><h2 id="promo-title">10% DE<br /><em>DESCUENTO</em> <span aria-hidden="true">✦</span></h2><p>Así se verá tu promoción<br />de bienvenida.</p><form id="promo-form"><label class="visually-hidden" for="promo-email">Correo de prueba, no se enviará</label><input id="promo-email" type="email" placeholder="Tu correo electrónico" autocomplete="off" /><button class="button button-red" type="submit">QUIERO MI 10% · DEMO</button></form><button class="button button-soft" data-close-dialog>No, gracias</button><small>Ejemplo visual. No guardamos tu correo ni aplicamos descuentos.</small><p id="promo-status" role="status" hidden>Vista previa lista. No se ha guardado ni enviado ningún dato.</p></dialog>
+    <Fragment set:html={cartDialogHTML({ sugeridos })} />
+    <dialog id="search-dialog" class="search-dialog" aria-labelledby="search-title"><div class="drawer-heading"><h2 id="search-title">¿Qué estás buscando?</h2><button class="icon-button" data-close-dialog aria-label="Cerrar búsqueda"><Icon name="close" /></button></div><label for="product-search">Busca en el catálogo</label><input id="product-search" type="search" placeholder="Nombre o categoría…" /><div id="search-results" aria-live="polite"></div></dialog>
+    <dialog id="menu-dialog" class="drawer-dialog menu-dialog" aria-labelledby="menu-title"><div class="drawer-heading"><h2 id="menu-title">1001cosas</h2><button class="icon-button" data-close-dialog aria-label="Cerrar menú"><Icon name="close" /></button></div><nav><a href="/">Inicio</a><a href="/#catalogo">Catálogo</a><a href="#ficha">Detalles del producto</a><a href="#preguntas">Preguntas frecuentes</a></nav></dialog>
+    <dialog id="zoom-dialog" class="zoom-dialog" aria-label="Galería ampliada"><button class="dialog-close icon-button" data-close-dialog aria-label="Cerrar galería"><Icon name="close" /></button><button class="icon-button zoom-prev" data-zoom-direction="-1" aria-label="Foto anterior"><Icon name="left" /></button><img id="zoom-image" alt={nombre} /><button class="icon-button zoom-next" data-zoom-direction="1" aria-label="Foto siguiente"><Icon name="right" /></button></dialog>
+    <Fragment set:html={bagAnimationHTML()} />
+    <div id="product-status" class="toast" role="status" hidden></div>
+    <script id="catalog-data" type="application/json" set:html={catalogoJson} />
+    <script src="/cart-bag.js?v=carrito-1" defer></script>
+    <script src="/cart-dialog.js?v=envio-1" defer></script>
+    <script src="/product.js?v=carrito-1" defer></script>
+  </body>
+</html>

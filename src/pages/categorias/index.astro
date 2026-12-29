@@ -1,0 +1,87 @@
+---
+import { productos, renderTarjetaProducto } from '../../data/productos.ts';
+import { descripciones } from '../../data/descripciones';
+import { cartDialogHTML } from '../../data/checkout';
+import { temaHead } from '../../lib/reference';
+
+// Categorías reales del catálogo con su cantidad de productos.
+const categorias = [...new Set(productos.map((producto) => producto.categoria))];
+const conteoCategorias = new Map(categorias.map((categoria) => [
+  categoria,
+  productos.filter((producto) => producto.categoria === categoria).length,
+]));
+
+// Texto indexable por producto: descripción, SKU y todas las características
+// detalladas del catálogo. La búsqueda inteligente (categorias.js) lo combina
+// con sinónimos y coincidencias aproximadas para entender la intención del
+// usuario más allá de términos exactos.
+const datosBusqueda = productos.map((producto) => {
+  const secciones = descripciones[producto.slug] ?? [];
+  const caracteristicas = secciones
+    .map((seccion) => `${seccion.titulo}: ${seccion.contenido.join(' ')}`)
+    .join(' · ');
+  return {
+    slug: producto.slug,
+    nombre: producto.nombre,
+    categoria: producto.categoria,
+    texto: [producto.descripcion, producto.sku ?? '', caracteristicas].join(' '),
+  };
+});
+const datosBusquedaJson = JSON.stringify(datosBusqueda).replace(/</g, '\\u003c');
+const tarjetas = productos.map(renderTarjetaProducto).join('\n');
+---
+<!doctype html>
+<html lang="es">
+  <head><Fragment set:html={temaHead('Categorías — 1001cosas', '\n<link rel="stylesheet" href="/categorias.css?v=1">')} /></head>
+  <body class="wp-singular page theme-ouioui woocommerce-no-js elementor-default elementor-kit-6457 categorias-body">
+    <header class="categorias-top">
+      <a class="categorias-top__inicio" href="/" aria-label="Volver al inicio">
+        <img src="/images/logo-1001cosas.webp" alt="1001cosas" width="135" height="56" />
+      </a>
+      <nav class="categorias-top__enlaces" aria-label="Navegación de la tienda">
+        <a href="/">Inicio</a>
+        <a href="/categorias/" aria-current="page">Categorías</a>
+      </nav>
+      <button class="categorias-top__carrito cart-trigger" type="button" aria-label="Abrir carrito">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h2l2.2 10.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L21 8H6"/><circle cx="9" cy="19" r="1"/><circle cx="18" cy="19" r="1"/></svg>
+        <span data-cart-count hidden>0</span>
+      </button>
+    </header>
+    <main class="categorias-pagina">
+      <header class="categorias-hero">
+        <nav class="categorias-miga" aria-label="Migas de pan"><a href="/">Inicio</a><span aria-hidden="true">/</span><span aria-current="page">Categorías</span></nav>
+        <h1>Explora por categorías</h1>
+        <p class="categorias-hero__sub">Busca como piensas: la búsqueda entiende características, colores, usos y sinónimos, no solo palabras exactas. Prueba con «algo para el frío», «luz para el cuarto» o «un regalo».</p>
+        <form class="categorias-buscador" id="categorias-form" role="search">
+          <label class="screen-reader-text" for="categorias-q">Buscar productos</label>
+          <input id="categorias-q" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="Ej: algo para el frío, parlante bluetooth, un regalo…" />
+          <button type="submit">Buscar</button>
+        </form>
+      </header>
+      <div class="categorias-chips" role="group" aria-label="Filtrar por categoría">
+        <button type="button" class="categorias-chip is-activa" data-categoria="" aria-pressed="true">Todas<span>{productos.length}</span></button>
+        {categorias.map((categoria) => (
+          <button type="button" class="categorias-chip" data-categoria={categoria} aria-pressed="false">{categoria}<span>{conteoCategorias.get(categoria)}</span></button>
+        ))}
+      </div>
+      <p class="categorias-estado" id="categorias-estado" role="status" aria-live="polite"></p>
+      <section class="catalogo-inicio categorias-listado" aria-label="Productos">
+        <div class="catalogo-inicio__container">
+          <div class="catalogo-inicio__grid" id="categorias-grid">
+            <Fragment set:html={tarjetas} />
+          </div>
+        </div>
+      </section>
+      <div class="categorias-vacio" id="categorias-vacio" hidden>
+        <h2>No encontramos coincidencias</h2>
+        <p id="categorias-vacio-texto"></p>
+        <button type="button" id="categorias-sugerencia" class="categorias-sugerencia" hidden></button>
+        <button type="button" id="categorias-reiniciar" class="categorias-reiniciar">Ver todo el catálogo</button>
+      </div>
+    </main>
+    <Fragment set:html={cartDialogHTML({})} />
+    <script id="catalog-search-data" type="application/json" set:html={datosBusquedaJson} />
+    <script src="/cart-dialog.js?v=envio-1" defer></script>
+    <script src="/categorias.js?v=1" defer></script>
+  </body>
+</html>
